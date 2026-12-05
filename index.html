@@ -70,6 +70,10 @@ textarea{min-height:84px;resize:vertical}
 .msg{font-size:14px;color:var(--warn);min-height:20px;margin:0}
 .ver{font-size:12px;color:var(--muted);text-align:center}
 .link{background:none;border:0;color:var(--accent);padding:0;min-height:44px}
+.post .where label{background:var(--bg)}
+.post p{margin:0;font-size:15px}
+.ok-t{color:var(--good)}.bad-t{color:var(--warn)}
+.post a{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -120,9 +124,10 @@ textarea{min-height:84px;resize:vertical}
         <label>Condition<select id="cond"></select></label>
       </div>
       <div class="row2">
+        <label>For<select id="who"><option>Men</option><option>Women</option><option>Kids</option></select></label>
         <label>Colour<input id="colour" placeholder="Black"></label>
-        <label>Price (€)<input id="price" type="number" inputmode="decimal" min="0" step="0.5" required></label>
       </div>
+      <label>Price (€)<input id="price" type="number" inputmode="decimal" min="0" step="0.5" required></label>
       <label>Notes (fit, flaws, why selling)<textarea id="notes" placeholder="Worn twice. Fits slim."></textarea></label>
       <div class="row2">
         <label>Pick-up area<input id="area" placeholder="Birkirkara"></label>
@@ -133,6 +138,8 @@ textarea{min-height:84px;resize:vertical}
       <p class="msg" id="formMsg"></p>
     </form>
     <div id="postPart" hidden>
+      <h2>Post for me</h2>
+      <div class="post" id="autoPost"></div>
       <h2>Post text</h2>
       <div id="posts"></div>
       <h2>Where it is posted</h2>
@@ -144,16 +151,11 @@ textarea{min-height:84px;resize:vertical}
 
 <script>
 (function(){
-  var VERSION="2026-12-05 23:05:50";
+  var VERSION="2026-12-05 23:43:26";
   var CATS=["Tops and T-shirts","Shirts","Jumpers and hoodies","Jackets and coats","Trousers and jeans","Shorts","Dresses and skirts","Suits","Sportswear","Shoes","Bags","Accessories","Kids","Other"];
   var CONDS=["New with tags","New without tags","Like new","Good","Fair"];
   var PLACES=[
-    {k:"fbm",n:"Facebook Marketplace",u:"https://www.facebook.com/marketplace/create/item"},
     {k:"mp",n:"Maltapark",u:"https://www.maltapark.com/listings/category/10"},
-    {k:"g-easy",n:"Easy Buy Malta (you're in)",u:"https://www.facebook.com/groups/286015638276306"},
-    {k:"g-fsw",n:"For Sale And Wanted Items in MALTA (you're in)",u:"https://www.facebook.com/groups/136649866420144"},
-    {k:"g-ghal",n:"Ghal min irid ibiegh fuq facebook 2 (you're in)",u:"https://www.facebook.com/groups/350933078312751"},
-    {k:"g-top",n:"TOP seller's and buyer's Malta (you're in)",u:"https://www.facebook.com/groups/1872558193036124"},
     {k:"g-thrift",n:"Thrift & Swap Malta",u:"https://www.facebook.com/groups/3367937649949866/"},
     {k:"g-cfs",n:"Clothes for Sale Malta",u:"https://www.facebook.com/groups/2187852291266463/"},
     {k:"g-shf",n:"Second Hand Fashion Items For Sale (Malta)",u:"https://www.facebook.com/groups/671169306360216/"},
@@ -165,6 +167,9 @@ textarea{min-height:84px;resize:vertical}
     {k:"g-mm",n:"Maltese Marketplace",u:"https://www.facebook.com/groups/maltesemarket/"},
     {k:"g-bsm",n:"Buy and Sell Malta",u:"https://www.facebook.com/groups/189236735180179/"}
   ];
+  /* Groups Facebook offers on its "List in more places" step. The PC poster refreshes this list in groups.json after each post. */
+  var GROUPS_DEFAULT=["Easy Buy Malta","TOP seller's and buyer's Malta","Ghal min irid ibiegh fuq facebook 2","KOLLOX","For Sale And Wanted Items in MALTA","Property for sale MALTA"];
+  var groups=null,poll=null;
   var CACHE="sl-items",AREA="sl-area";
   var $=function(id){return document.getElementById(id)};
   var sb=null,uid=null,items={},filter="sale",cur=null,urls={};
@@ -235,13 +240,13 @@ textarea{min-height:84px;resize:vertical}
   function openItem(id){
     cur=id?JSON.parse(JSON.stringify(items[id])):{id:null,photos:[],posted:{},stat:"sale",cat:CATS[0],cond:"Good",area:lsGet(AREA)||""};
     ["title","brand","size","colour","price","notes","area","soldPrice"].forEach(function(k){$(k).value=cur[k]==null?"":cur[k]});
-    $("cat").value=cur.cat||CATS[0];$("cond").value=cur.cond||"Good";$("stat").value=cur.stat||"sale";
+    $("cat").value=cur.cat||CATS[0];$("cond").value=cur.cond||"Good";$("stat").value=cur.stat||"sale";$("who").value=cur.who||"Men";
     $("soldWrap").hidden=$("stat").value!=="sold";
     $("formMsg").textContent="";
     $("listView").hidden=true;$("itemView").hidden=false;window.scrollTo(0,0);
     renderPhotos();renderPost();
   }
-  function closeItem(){cur=null;$("itemView").hidden=true;$("listView").hidden=false;renderList()}
+  function closeItem(){stopPoll();cur=null;$("itemView").hidden=true;$("listView").hidden=false;renderList()}
   function renderPhotos(){
     $("photos").innerHTML=(cur.photos||[]).map(function(p,i){return '<div class="ph"><img alt="Photo '+(i+1)+'" data-ph="'+esc(p)+'"><button type="button" data-rm="'+i+'" aria-label="Remove photo">×</button></div>'}).join("")+
       '<div class="addph" id="addph" role="button" tabindex="0">+ Photos</div>';
@@ -251,18 +256,67 @@ textarea{min-height:84px;resize:vertical}
     ["title","brand","size","colour","notes","area"].forEach(function(k){cur[k]=$(k).value.trim()});
     cur.price=$("price").value===""?"":Number($("price").value);
     cur.soldPrice=$("soldPrice").value===""?"":Number($("soldPrice").value);
-    cur.cat=$("cat").value;cur.cond=$("cond").value;cur.stat=$("stat").value;
+    cur.cat=$("cat").value;cur.cond=$("cond").value;cur.stat=$("stat").value;cur.who=$("who").value;
     if(cur.stat==="sold"&&!cur.soldAt)cur.soldAt=today();
     if(cur.stat!=="sold"){cur.soldAt=null}
+  }
+  /* ---------- Post for me: the PC poster picks up data.queue within seconds ---------- */
+  var PC_FIELDS=["queue","job","posted","fbUrl"];
+  function fetchOne(id){
+    return sb.from("sell_items").select("id,data").eq("id",id).single().then(function(r){if(r.error)throw r.error;var d=r.data.data||{};d.id=r.data.id;return d});
+  }
+  function loadGroups(){
+    sb.storage.from("sell-photos").download(uid+"/groups.json").then(function(r){return r.data?r.data.text():null}).then(function(t){
+      if(!t)return;try{groups=JSON.parse(t).groups}catch(e){}if(cur&&cur.id)renderAuto()},function(){});
+  }
+  function startPoll(){
+    if(poll)return;
+    poll=setInterval(function(){
+      if(!cur||!cur.id){stopPoll();return}
+      var id=cur.id;
+      fetchOne(id).then(function(d){
+        items[id]=d;lsSet(CACHE,items);
+        if(cur&&cur.id===id){PC_FIELDS.forEach(function(k){cur[k]=d[k]});renderAuto();renderWhere()}
+      },function(){});
+    },4000);
+  }
+  function stopPoll(){if(poll){clearInterval(poll);poll=null}}
+  function renderAuto(){
+    var j=cur.job||{},el=$("autoPost"),html="";
+    if(cur.queue||j.state==="posting"){
+      el.innerHTML='<p>'+(j.state==="posting"?"Your PC is posting it now. This takes about 1 minute.":"Sent to your PC. It starts within a few seconds if the PC is on.")+'</p>';
+      startPoll();return;
+    }
+    stopPoll();
+    if(j.state==="done"){
+      var n=(j.groups||[]).length;
+      html+='<p class="ok-t">On Facebook Marketplace'+(n?" and in "+n+" group"+(n>1?"s":""):"")+' since '+esc((cur.posted||{}).fbm||"")+'.'+(j.url?' <a href="'+esc(j.url)+'" target="_blank" rel="noopener">Open listing</a>':"")+'</p>';
+      if(j.missing&&j.missing.length)html+='<p class="bad-t">Facebook did not offer: '+esc(j.missing.join(", "))+'</p>';
+    }
+    if(j.state==="failed")html+='<p class="bad-t">The last try did not post: '+esc(j.error||"no reason given")+'</p>';
+    if(j.state!=="done"){
+      var gl=groups&&groups.length?groups:GROUPS_DEFAULT;
+      html+='<p>Lists it on Facebook Marketplace and in the groups you tick (Facebook allows up to 20).</p><div class="where">'+gl.map(function(g){
+        return '<label><input type="checkbox" class="gpick" value="'+esc(g)+'"'+(/property/i.test(g)?"":" checked")+'><span>'+esc(g)+'</span></label>'}).join("")+'</div>';
+      html+=(cur.photos||[]).length?'<button type="button" class="primary" id="postBtn">Post for me</button>':'<p class="bad-t">Add at least one photo and tap Save first.</p>';
+    }
+    el.innerHTML=html;
   }
   function renderPost(){
     $("postPart").hidden=!cur.id;
     if(!cur.id)return;
+    renderAuto();
     $("posts").innerHTML=posts(cur).map(function(p){
       return '<div class="post"><h3>'+esc(p.n)+'</h3>'+p.parts.map(function(x){
         return '<pre>'+esc(x[1])+'</pre><div class="copyrow"><button type="button" class="cp" data-t="'+esc(x[1])+'">Copy '+esc(x[0].toLowerCase())+'</button></div>'}).join("")+'</div>'}).join("");
-    $("where").innerHTML=PLACES.map(function(p){
-      var on=(cur.posted||{})[p.k];
+    renderWhere();
+  }
+  function renderWhere(){
+    var posted=cur.posted||{};
+    var auto=Object.keys(posted).filter(function(k){return k==="fbm"||k.indexOf("fbg:")===0}).map(function(k){
+      return '<label><input type="checkbox" checked disabled><span>'+esc(k==="fbm"?"Facebook Marketplace":k.slice(4))+' <small>'+esc(posted[k])+' · by your PC</small></span></label>'}).join("");
+    $("where").innerHTML=auto+PLACES.map(function(p){
+      var on=posted[p.k];
       return '<label><input type="checkbox" data-k="'+p.k+'"'+(on?" checked":"")+'><span>'+esc(p.n)+(on?' <small>'+esc(on)+'</small>':"")+'</span><a href="'+p.u+'" target="_blank" rel="noopener">Open</a></label>'}).join("");
   }
 
@@ -338,7 +392,11 @@ textarea{min-height:84px;resize:vertical}
     if(cur.area)lsSet(AREA,cur.area);
     $("saveBtn").disabled=true;status("Saving…");
     var isNew=!cur.id;
-    save(cur).then(function(d){
+    /* Take the PC's newest fields (queue, job, posted) first, so a Save never undoes a post. */
+    (isNew?Promise.resolve(null):fetchOne(cur.id)).then(function(latest){
+      if(latest)PC_FIELDS.forEach(function(k){cur[k]=latest[k]});
+      return save(cur);
+    }).then(function(d){
       $("saveBtn").disabled=false;cur=JSON.parse(JSON.stringify(d));status("Saved","ok");
       $("formMsg").textContent=isNew?"Saved. Copy the post text below.":"Saved.";renderPost();
     },function(e){$("saveBtn").disabled=false;status("Not saved: "+(e.message||e),"bad")});
@@ -351,9 +409,22 @@ textarea{min-height:84px;resize:vertical}
   });
   $("where").addEventListener("change",function(e){
     var k=e.target.dataset.k;if(!k||!cur.id)return;
-    cur.posted=cur.posted||{};if(e.target.checked)cur.posted[k]=today();else delete cur.posted[k];
-    var d=JSON.parse(JSON.stringify(items[cur.id]));d.posted=cur.posted;
-    status("Saving…");save(d).then(function(){status("Saved","ok");renderPost()},function(er){status("Not saved: "+(er.message||er),"bad")});
+    var on=e.target.checked,id=cur.id;
+    status("Saving…");
+    fetchOne(id).then(function(d){
+      d.posted=d.posted||{};if(on)d.posted[k]=today();else delete d.posted[k];
+      return save(d);
+    }).then(function(d){if(cur&&cur.id===id){cur.posted=d.posted}status("Saved","ok");renderWhere()},function(er){status("Not saved: "+(er.message||er),"bad")});
+  });
+  $("autoPost").addEventListener("click",function(e){
+    if(!e.target.closest("#postBtn")||!cur.id)return;
+    var picks=[].slice.call(document.querySelectorAll(".gpick")).filter(function(x){return x.checked}).map(function(x){return x.value});
+    var b=e.target;b.disabled=true;var id=cur.id;status("Sending to your PC…");
+    fetchOne(id).then(function(d){
+      d.queue={groups:picks,at:new Date().toISOString()};d.job={state:"queued",at:new Date().toISOString()};
+      return save(d);
+    }).then(function(d){if(cur&&cur.id===id){PC_FIELDS.forEach(function(k){cur[k]=d[k]})}status("Sent","ok");renderAuto()},
+      function(er){b.disabled=false;status("Not sent: "+(er.message||er),"bad")});
   });
   $("delBtn").addEventListener("click",function(){
     var b=this;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Tap again to delete for good";setTimeout(function(){b.dataset.sure="";b.textContent="Delete item"},4000);return}
@@ -369,7 +440,7 @@ textarea{min-height:84px;resize:vertical}
 
   function showApp(session){
     uid=session.user.id;$("loginWrap").hidden=true;$("app").hidden=false;
-    items=lsGet(CACHE)||{};renderList();load();
+    items=lsGet(CACHE)||{};renderList();load();loadGroups();
   }
   function showLogin(){
     $("app").hidden=true;$("loginWrap").hidden=false;
