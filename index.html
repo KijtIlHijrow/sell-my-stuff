@@ -11,39 +11,45 @@
 <title>Sell My Stuff</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Public+Sans:wght@400;600;700&display=swap">
 <style>
 /* Layout: one 680 px column. Sticky bar with totals and filters, then one card per item. Item sheet: photos, fields, post texts, where posted. */
-:root{--bg:#ffffff;--card:#f4f6f7;--fg:#14181c;--muted:#5b6670;--line:#dde2e6;--accent:#0a7d74;--on-accent:#ffffff;--accent-soft:#e3f4f2;--good:#1f7a3a;--good-soft:#e2f4e7;--warn:#8a5a00;--warn-soft:#fdf1d6;--display:"Fraunces",Georgia,serif;--body:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
+:root{--bg:#ffffff;--card:#f4f6f7;--fg:#14181c;--muted:#5b6670;--line:#dde2e6;--accent:#0a7d74;--on-accent:#ffffff;--accent-soft:#e3f4f2;--good:#1f7a3a;--good-soft:#e2f4e7;--warn:#8a5a00;--warn-soft:#fdf1d6;--body:-apple-system,system-ui,"Segoe UI",sans-serif;color-scheme:light}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#121417;--card:#1c2024;--fg:#e9ecef;--muted:#9aa5ae;--line:#2c3238;--accent:#4fd1c5;--on-accent:#0b1f1d;--accent-soft:#163331;--good:#5fd28a;--good-soft:#173222;--warn:#f1c14b;--warn-soft:#3a2f12;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#121417;--card:#1c2024;--fg:#e9ecef;--muted:#9aa5ae;--line:#2c3238;--accent:#4fd1c5;--on-accent:#0b1f1d;--accent-soft:#163331;--good:#5fd28a;--good-soft:#173222;--warn:#f1c14b;--warn-soft:#3a2f12;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.5 var(--body);font-variant-numeric:tabular-nums;overflow-x:clip}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
-.wrap{max-width:680px;margin:0 auto;padding-block:0 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:10px}
-.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:12px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
-.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-h1{font:600 24px/1.1 var(--display);margin:0}
-h2{font:600 21px/1.2 var(--display);margin:8px 0 0}
-.status{font-size:14px;color:var(--muted);text-align:right}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation;background:var(--bg);color:var(--fg);font:17px/1.4 var(--body);font-variant-numeric:tabular-nums;overflow-x:clip}
+.wrap{--gl:max(16px,env(safe-area-inset-left,0px));--gr:max(16px,env(safe-area-inset-right,0px));max-width:680px;margin:0 auto;padding:0 var(--gr) calc(96px + env(safe-area-inset-bottom,0px)) var(--gl);display:flex;flex-direction:column;gap:10px}
+/* My Apps draws its round Home button over the page: 10 to 46 px across, 2 to 38 px below the status bar. The 40 px title row keeps 56 px free on both sides. */
+.bar{position:sticky;top:0;z-index:5;margin:0 calc(-1*var(--gr)) 0 calc(-1*var(--gl));padding:env(safe-area-inset-top,0px) var(--gr) 10px var(--gl);background:var(--bg);background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border-bottom:.5px solid var(--line);display:flex;flex-direction:column;gap:8px;-webkit-user-select:none;user-select:none}
+.top{position:relative;height:40px;padding:0 56px;display:flex;align-items:center;justify-content:center}
+h1{font:600 17px/1.2 var(--body);margin:0;white-space:nowrap}
+h2{font:700 20px/1.2 var(--body);margin:8px 0 0}
+#back{position:absolute;left:40px;top:0;height:40px;min-height:40px;border:0;background:none;color:var(--accent);font-size:17px;padding:0 8px}
+.status{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:13px;color:var(--muted)}
+.note{margin:0;font-size:14px;line-height:1.35;border-radius:10px;padding:8px 12px;background:var(--card)}
+.note.ok{color:var(--good)}.note.bad{background:var(--warn-soft);color:var(--warn)}
 .status.ok{color:var(--good)}.status.bad{color:var(--warn)}
 .totals{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.totals div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+.totals div{background:var(--card);border-radius:12px;padding:6px 10px;line-height:1.25}
 .totals b{display:block;font-size:19px}
 .totals span{font-size:12px;color:var(--muted)}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 button,.btn{font:600 15px var(--body);min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;padding:0 12px}
 button[aria-pressed="true"],.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.tabs button{border:0;border-radius:12px;min-height:44px;padding:0 2px;font-size:14px;white-space:nowrap}
+button:active{opacity:.7}
 button:disabled{opacity:.5}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.item{display:grid;grid-template-columns:72px 1fr auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;cursor:pointer;text-align:left;width:100%;min-height:92px}
+.item{display:grid;grid-template-columns:72px 1fr auto;gap:12px;align-items:center;background:var(--card);border:0;border-radius:16px;padding:10px;cursor:pointer;text-align:left;width:100%;min-height:92px}
 .thumb{width:72px;height:72px;border-radius:10px;background:var(--line);object-fit:cover;display:block}
 .item .t{font-weight:700;line-height:1.25}
 .item .m{font-size:14px;color:var(--muted)}
 .item .p{font-weight:700;font-size:18px;text-align:right;white-space:nowrap}
 .chip{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
 .c-sale{background:var(--accent-soft);color:var(--accent)}.c-res{background:var(--warn-soft);color:var(--warn)}.c-sold{background:var(--good-soft);color:var(--good)}
+#list{display:flex;flex-direction:column;gap:10px}
 .empty{color:var(--muted);text-align:center;padding:32px 8px}
 .fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:6;min-height:56px;padding:0 22px;border-radius:28px;font-size:17px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 form.f{display:flex;flex-direction:column;gap:12px}
@@ -91,7 +97,8 @@ textarea{min-height:84px;resize:vertical}
 <div id="app" hidden>
   <div class="wrap" id="listView">
     <div class="bar">
-      <div class="top"><h1>Sell My Stuff</h1><span class="status" id="status"></span></div>
+      <div class="top"><h1>Sell My Stuff</h1><span class="status" id="status" role="status"></span></div>
+      <p class="note" id="note" role="status" hidden></p>
       <div class="totals">
         <div><b id="tCount">0</b><span>for sale</span></div>
         <div><b id="tValue">€0</b><span>asking total</span></div>
@@ -110,7 +117,7 @@ textarea{min-height:84px;resize:vertical}
   </div>
 
   <div class="wrap" id="itemView" hidden>
-    <div class="bar"><div class="top"><button type="button" id="back">‹ Back</button><span class="status" id="status2"></span></div></div>
+    <div class="bar"><div class="top"><h1>Item</h1><button type="button" id="back">‹ Back</button><span class="status" id="status2" role="status"></span></div><p class="note" id="note2" role="status" hidden></p></div>
     <form class="f" id="itemForm">
       <div class="photos" id="photos"></div>
       <input id="file" type="file" accept="image/*" multiple hidden>
@@ -151,7 +158,7 @@ textarea{min-height:84px;resize:vertical}
 
 <script>
 (function(){
-  var VERSION="2026-12-05 23:43:26";
+  var VERSION="2026-12-22 11:51:42";
   var CATS=["Tops and T-shirts","Shirts","Jumpers and hoodies","Jackets and coats","Trousers and jeans","Shorts","Dresses and skirts","Suits","Sportswear","Shoes","Bags","Accessories","Kids","Other"];
   var CONDS=["New with tags","New without tags","Like new","Good","Fair"];
   var PLACES=[
@@ -178,7 +185,12 @@ textarea{min-height:84px;resize:vertical}
   function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
   function euro(n){n=Number(n)||0;return "€"+(n%1?n.toFixed(2):String(n))}
   function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
-  function status(t,c){[$("status"),$("status2")].forEach(function(e){e.textContent=t;e.className="status "+(c||"")})}
+  /* A short message fits beside the title. A long one gets its own line in the bar, so it never runs over the title. */
+  function status(t,c){
+    var long=t.length>9;
+    [$("status"),$("status2")].forEach(function(e){e.textContent=long?"":t;e.className="status "+(c||"")});
+    [$("note"),$("note2")].forEach(function(e){e.textContent=long?t:"";e.className="note "+(c||"");e.hidden=!long});
+  }
 
   /* ---------- post text (fixed template, English) ---------- */
   function name(d){return [d.brand,d.title].filter(Boolean).join(" ")}
